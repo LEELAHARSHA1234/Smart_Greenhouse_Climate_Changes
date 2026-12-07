@@ -1,0 +1,2 @@
+Flask>=3.0,<4.0
+# Pillow is optional. If approved and available, it enables local colour-based image screening.

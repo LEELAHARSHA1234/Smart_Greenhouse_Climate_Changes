@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b3d2a">
+<meta name="description" content="Interactive greenhouse climate control and crop recommendation simulator.">
+<title>Greenhouse Climate Nodes v2.5</title>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<nav><div class="nav-in"><div class="brand"><span class="dot"></span>Greenhouse Climate Intelligence</div>
+<div class="links"><a href="#advisor">Crop Advisor</a><a href="#nodes">Multi-node</a><a href="#live">Live Simulation</a><a href="#batch">Experiments</a><a href="#vision">Leaf Health</a><a href="#leafdata">Image Dataset</a><a href="#model">Model Evidence</a><a href="#v3">V3 Intelligence Suite</a></div></div></nav>
+
+<header class="hero"><div class="wrap">
+<span class="pill">Version 3.0 · Interactive research simulator</span>
+<h1>Smart Greenhouse Climate Control</h1>
+<p>An edge-IoT simulator that recommends crops from soil and weather data, controls fans and misters, compares four control strategies, screens leaf health from a photo, and warns farmers by SMS and voice in English, Hindi and Telugu.</p>
+</div></header>
+
+<main class="wrap">
+<div class="stats">
+<div class="stat"><b id="sAcc">–</b><span>Hold-out accuracy (20% test split)</span></div>
+<div class="stat"><b id="sCv">–</b><span>5-fold cross-validated accuracy</span></div>
+<div class="stat"><b id="sRows">–</b><span>Training records</span></div>
+<div class="stat"><b id="sCrops">–</b><span>Crops covered</span></div>
+</div>
+
+<div class="flow">
+<div class="step"><i>1</i><div><b>Sense</b><span>Temperature, humidity, VPD from the node</span></div></div>
+<div class="step"><i>2</i><div><b>Decide</b><span>Threshold, hysteresis, predictive or PID</span></div></div>
+<div class="step"><i>3</i><div><b>Act</b><span>Fan and mister switch automatically</span></div></div>
+<div class="step"><i>4</i><div><b>Alert</b><span>SMS text and spoken warning to the farmer</span></div></div>
+</div>
+
+<section id="advisor">
+<div class="sec-h"><div class="num">1</div><div><h2>Crop Advisor</h2><p class="sub">A Random Forest trained on real agronomic data ranks the best-fit crops for the given soil and climate readings.</p></div></div>
+<div class="explain">How to read it: the bars show the model's confidence. The adjustments list compares your inputs with the typical range (15th–85th percentile) of the winning crop.</div>
+<div class="fields" id="f"></div>
+<div style="margin-top:16px"><button onclick="rec()">Recommend crop</button></div>
+<div class="two" id="r" hidden><div><h3>Best matches</h3><div id="top"></div></div><div><h3>Suggested adjustments</h3><ul id="tips"></ul></div></div>
+</section>
+
+<section id="nodes"><div class="sec-h"><div class="num">2</div><div><h2>Independent Greenhouse Nodes</h2><p class="sub">Three independent simulated climates, controllers and faults. The simulated clock is independent of your computer clock.</p></div></div><div class="explain">Day/night adapts the target and schedules grow lights from 06:00–18:00. Faults affect one node. Energy uses estimated actuator power.</div><div class="controls"><div><label>Simulation speed</label><select id="nodeSpeed"><option value="1000">5 simulated minutes/second</option><option value="250">20 simulated minutes/second</option><option value="100">50 simulated minutes/second</option></select></div><div><label>Weather</label><select id="nodeWeather">{% for sc in scenarios %}<option value="{{sc}}">{{sc.replace('_',' ')|title}}</option>{% endfor %}</select></div><div><label>Simulated time</label><div class="kpi"><div class="v" id="nodeClock">06:00</div></div></div><div><label>Mode</label><div class="kpi"><div class="v" id="nodeDayMode">Daylight</div></div></div></div><div style="display:flex;gap:10px;margin:14px 0"><button id="nodesToggle" onclick="toggleNodes()">Start nodes</button><button class="sec" onclick="resetNodes()">Reset nodes</button></div><div class="node-grid" id="nodeGrid"></div><div class="note">Software simulation only; no physical sensors or actuators are connected.</div></section><section id="live"><div class="sec-h"><div class="num">3</div><div><h2>Live Climate Simulation &amp; Voice Alerts</h2><p class="sub">A 24-hour day plays out in 5-minute steps. The shaded band is the safe temperature range for the chosen crop.</p></div></div>
+<div class="explain" id="stratInfo"></div>
+<div class="controls">
+<div><label for="liveCrop">Crop</label><select id="liveCrop">{% for c in crops %}<option {% if c == default_crop %}selected{% endif %}>{{c}}</option>{% endfor %}</select></div>
+<div><label for="liveStrat">Control strategy</label><select id="liveStrat">
+<option value="predictive">Predictive</option><option value="pid">PID benchmark</option><option value="hysteresis">Hysteresis</option><option value="threshold">Fixed threshold</option><option value="none">No control (baseline)</option></select></div>
+<div><label for="liveScenario">Weather</label><select id="liveScenario">{% for sc in scenarios %}<option value="{{sc}}">{{sc.replace('_',' ')|title}}</option>{% endfor %}</select></div>
+<div><label for="simSpeed">Speed</label><select id="simSpeed"><option value="200">Normal (~1 min)</option><option value="50">Fast (~15 s)</option><option value="10">Turbo (~3 s)</option></select></div>
+<div><label for="enableVoice">Voice alerts</label><select id="enableVoice"><option value="1">On</option><option value="0">Muted</option></select></div>
+<div><label for="alertLang">Alert language</label><select id="alertLang"><option value="en">English</option><option value="hi">हिंदी</option><option value="te">తెలుగు</option></select></div>
+</div>
+<div style="display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap">
+<button id="btnPlay" onclick="togglePlay()">Start</button><button class="sec" onclick="resetLive()">Reset</button><button class="sec" onclick="testVoice()">Test voice</button>
+<span class="note" id="voiceStatus"></span></div>
+
+<div class="kpis">
+<div class="kpi"><label>Time</label><div class="v" id="dTime">00:00</div></div>
+<div class="kpi"><label>Temperature</label><div class="v" id="dTemp">–</div></div>
+<div class="kpi"><label>Humidity</label><div class="v" id="dHum">–</div></div>
+<div class="kpi"><label>VPD</label><div class="v" id="dVpd">–</div></div>
+<div class="kpi"><label>Fan</label><div class="v"><span id="bFan" class="badge off">OFF</span></div></div>
+<div class="kpi"><label>Mister</label><div class="v"><span id="bMist" class="badge off">OFF</span></div></div>
+</div>
+<div class="chartbox"><canvas id="liveChart"></canvas></div>
+<div class="two">
+<div><h3>Actuator log</h3><ul class="log" id="liveEvents"><li class="note">Press Start to begin.</li></ul></div>
+<div><h3>Farmer SMS feed</h3><div class="sms" id="smsFeed"><div><b>[GSM]</b> Ready.</div></div></div>
+</div>
+<div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+<div class="kpi"><label>Time in safe range</label><div class="v" id="aTir">–</div></div>
+<div class="kpi"><label>Energy used</label><div class="v" id="aKwh">–</div></div>
+<div class="kpi"><label>Fan switches</label><div class="v" id="aSw">–</div></div>
+<div class="kpi"><label>Peak temperature</label><div class="v" id="aPeak">–</div></div>
+</div>
+</section>
+
+<section id="batch"><div class="sec-h"><div class="num">4</div><div><h2>Batch Experiments (Research Mode)</h2><p class="sub">Runs every strategy across crops, weather scenarios, random seeds and heat-gain offsets, then saves the raw results for plotting.</p></div></div>
+<div class="explain">Each run is one independent simulated day. "± SD" is the spread across all crop / weather / seed / offset conditions. Energy assumes a 0.10 kW fan and 0.05 kW mister. "No control" is the baseline that shows what the controllers gain.</div>
+<button onclick="runBatch()" id="btnBatch">Run experiment matrix</button>
+<div id="batchOut" hidden>
+<table><thead><tr><th>Strategy</th><th>Time in range</th><th>Energy (kWh/day)</th><th>Saving vs Threshold</th><th>Fan switches/day</th></tr></thead><tbody id="batchBody"></tbody></table>
+<div class="verdict" id="batchVerdict"></div>
+<h3 style="margin-top:22px">Time in range by weather scenario</h3>
+<div class="chartbox" style="height:280px"><canvas id="batchChart"></canvas></div>
+</div>
+</section>
+
+<section id="vision"><div class="sec-h"><div class="num">5</div><div><h2>Leaf Health Screening</h2><p class="sub">Upload or capture a leaf photo. The system measures how much of the leaf is green, yellow or brown and combines it with the live humidity and VPD readings.</p></div></div>
+<div class="explain">Best results: one leaf, daylight, plain background. This is a colour-based screening aid, not a trained disease classifier.</div>
+<div class="controls" style="grid-template-columns:minmax(220px,360px) auto;justify-content:start">
+<div><label for="leafPhoto">Leaf photo</label><input type="file" id="leafPhoto" accept="image/*" capture="environment" onchange="previewImage(event)"></div>
+<button id="btnAnalyze" onclick="analyzeLeaf()">Analyze health</button></div>
+<div class="upload">
+<div class="prev"><span id="phText">No image selected</span><img id="pImg" alt="Leaf preview" style="display:none"></div>
+<div class="diag" id="diag" style="display:none">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 id="dgCrop"></h3><span class="badge" id="dgBadge"></span></div>
+<p><b>Observation:</b> <span id="dgFind"></span></p>
+<div class="verdict" style="margin-top:8px"><b>Action plan</b><div id="dgAct"></div></div>
+<div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+<div class="kpi"><label>Healthy green</label><div class="v" id="dgG"></div></div>
+<div class="kpi"><label>Yellowing</label><div class="v" id="dgY"></div></div>
+<div class="kpi"><label>Brown spots</label><div class="v" id="dgB"></div></div></div>
+<div class="note" id="dgNote"></div></div>
+</div>
+</section>
+
+<section id="model"><div class="sec-h"><div class="num">6</div><div><h2>Model Evidence</h2><p class="sub" id="ds"></p></div></div>
+<div id="imp"></div>
+</section>
+
+<section id="leafdata">
+<div class="sec-h"><div class="num">8</div><div><h2>Annotated Agricultural Image Dataset</h2><p class="sub">Bundled agri_data images and YOLO bounding-box labels</p></div></div>
+<div class="grid">
+<div class="kpi"><label>Images</label><div class="v">{{ leaf_dataset.image_count }}</div></div>
+<div class="kpi"><label>Annotation files</label><div class="v">{{ leaf_dataset.annotation_file_count }}</div></div>
+<div class="kpi"><label>Bounding boxes</label><div class="v">{{ leaf_dataset.total_boxes }}</div></div>
+</div>
+<div class="explain" style="margin-top:12px">
+<strong>Dataset format:</strong> Each JPEG image has a matching TXT annotation file. Each annotation row stores
+<code>class_id x_center y_center width height</code> using normalized YOLO coordinates.
+Class 0: {{ leaf_dataset.classes.get('0', {}).get('bounding_box_count', 0) }} boxes;
+Class 1: {{ leaf_dataset.classes.get('1', {}).get('bounding_box_count', 0) }} boxes.
+The uploaded archive does not include class names, so these IDs are not given disease names.
+</div>
+<div class="note" style="margin-top:10px">
+<strong>Important:</strong> The dataset is now included in the project and its metadata is available at
+<code>/api/leaf_dataset</code>. It has not been used to train the current leaf classifier: the existing
+leaf screen is still a colour-based heuristic. A trained detector requires the correct class-name mapping
+and a selected detection framework.
+</div>
+</section>
+
+<section id="v3" class="panel" style="margin:28px 0;padding:22px;border:1px solid var(--line);border-radius:16px;background:#fff">
+ <div class="sec-h"><div class="num">6</div><div><h2>Version 3.0 — Greenhouse Intelligence Suite</h2><p class="sub">Seven additional decision-support tools. All outputs are simulations or experimental screening results.</p></div></div>
+ <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px">
+  <article class="node-card"><h3>Smart Automatic Irrigation</h3>
+   <label>Monitor node</label><select id="v3irrNode"><option value="0">Node 1</option><option value="1">Node 2</option><option value="2">Node 3</option></select>
+   <label>Soil moisture (%)</label><input id="v3moist" type="number" min="0" max="100" value="28">
+   <label>Target moisture (%)</label><input id="v3target" type="number" min="0" max="100" value="45">
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="v3Irrigation()">Evaluate once</button><button id="v3IrrStart" onclick="v3StartIrrigation()">Start auto monitor</button><button onclick="v3StopIrrigation()">Stop</button></div>
+   <p id="v3irrOut" class="note">Automatic monitor is stopped.</p>
+   <p id="v3irrTotal" class="note">Total water: 0.000 L</p>
+   <div id="v3irrHistory" class="note">No irrigation history yet.</div>
+  </article>
+  <article class="node-card"><h3>Three-Node Analytics</h3><p class="note">Summarizes the latest simulated readings from the three node cards.</p><button onclick="v3Analytics()">Compare nodes</button><button onclick="v3DownloadAnalytics()">Download node CSV snapshot</button><div id="v3analyticsOut" class="note">No comparison yet.</div></article>
+  <article class="node-card"><h3>AI Sensor Anomaly Detection</h3><label>Temperature (°C)</label><input id="v3temp" type="number" value="25"><label>Humidity (%)</label><input id="v3hum" type="number" value="70"><label>Soil moisture (%)</label><input id="v3soil" type="number" value="50"><label>Soil pH</label><input id="v3ph" type="number" step="0.1" value="6.5"><label>VPD (kPa)</label><input id="v3vpd" type="number" step="0.1" value="1.2"><button onclick="v3Anomaly()">Check sensor pattern</button><p id="v3anomalyOut" class="note">Ready</p></article>
+  <article class="node-card"><h3>Solar Energy Optimizer</h3><label>Solar panel rating (kW)</label><input id="v3solar" type="number" step="0.1" value="1.2"><label>Sunlight hours/day</label><input id="v3sun" type="number" step="0.5" value="5"><label>Fan / pump / light use (kWh)</label><div style="display:flex;gap:5px"><input id="v3fan" type="number" step="0.1" value="0.4"><input id="v3pump" type="number" step="0.1" value="0.2"><input id="v3light" type="number" step="0.1" value="0.8"></div><button onclick="v3Energy()">Calculate energy</button><p id="v3energyOut" class="note">Ready</p></article>
+  <article class="node-card"><h3>24-Hour Weather Scenario</h3><label>Scenario</label><select id="v3scenario"><option value="normal">Normal</option><option value="heatwave">Heatwave</option><option value="cold_night">Cold night</option><option value="humid_monsoon">Humid monsoon</option></select><label>Starting temperature / humidity</label><div style="display:flex;gap:5px"><input id="v3wtemp" type="number" value="25"><input id="v3whum" type="number" value="70"></div><button onclick="v3Weather()">Generate scenario forecast</button><div id="v3weatherOut" class="note">Scenario simulation, not a live forecast.</div></article>
+  <article class="node-card"><h3>Nutrient Management</h3><label>Nitrogen / Phosphorus / Potassium</label><div style="display:flex;gap:5px"><input id="v3n" type="number" value="40"><input id="v3p" type="number" value="35"><input id="v3k" type="number" value="50"></div><label>Soil pH</label><input id="v3nutph" type="number" step="0.1" value="6.5"><label>Electrical conductivity EC (dS/m)</label><input id="v3ec" type="number" step="0.1" min="0" max="20" value="1.5"><button onclick="v3Nutrients()">Screen soil values</button><div id="v3nutOut" class="note">Use laboratory soil testing for decisions.</div></article>
+  <article class="node-card"><h3>AI-Assisted Leaf Pattern Classifier</h3><label>Upload leaf image</label><input id="v3leaf" type="file" accept="image/*"><button onclick="v3Disease()">Analyze leaf image</button><div id="v3diseaseOut" class="note">Experimental visual pattern classifier; not a pathogen diagnosis.</div></article>
+ </div>
+ <p class="note" style="margin-top:16px">Research limitations: this project is a software simulation. Weather is scenario-based, solar output is estimated, nutrient thresholds are illustrative, anomaly detection uses synthetic reference readings, and the leaf classifier is trained on synthetic colour features. Do not use outputs as medical, plant-pathology, fertilizer or operational safety instructions.</p>
+</section>
+
+<footer>Greenhouse Climate Nodes v3.0 · Simulation environment · Flask · scikit-learn · Chart.js</footer>
+</main>
+
+<script>window.GREENHOUSE_CONFIG = { crops: {{ crops|tojson }} };</script>
+<script defer src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
+
